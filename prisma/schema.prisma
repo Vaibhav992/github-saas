@@ -1,0 +1,277 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+    provider = "prisma-client-js"
+    previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+    provider = "postgresql"
+    url       = env("DATABASE_URL")
+    extensions = [vector]
+}
+
+model User{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    imageUrl   String?
+    firstName  String?
+    lastName   String?
+    EmailAddress      String   @unique
+    userToProjects UserToProject[]
+    credits    Int @default(150)
+    QuestionsAsked Question[]
+    razorpayTransactions  RazorpayTransaction[]
+
+}
+
+model Project{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    name String
+    repoUrl String
+    gitHubToken String?
+    deletedAt DateTime?
+    userToProjects UserToProject[]
+
+    Commit Commit[]
+    sourceCodeEmbedding SourceCodeEmbedding[]
+    SavedQuestion Question[]
+    Meetings Meeting[]
+    codeAnalyses CodeAnalysis[]
+}
+
+model UserToProject{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    userId String
+    projectId String
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+    project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    @@unique([userId, projectId])
+}
+
+model Commit{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    commitMessage String
+    commitHash String   @unique
+    commitAuthorName String
+    commitAuthorAvatar String
+    commitDate DateTime
+    summary String
+
+    projectId  String
+    project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Question{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+
+    question String
+    answer String
+
+    filesRefrences Json?
+
+    userId String
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    projectId String
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Meeting{
+    id         String   @id @default(cuid())
+    createdAt  DateTime @default(now())
+    updatedAt  DateTime @updatedAt
+
+    meetingUrl String
+    name String
+    status MeetingStatus @default(PROCESSING)
+    transcription String? // Full meeting transcription
+
+    projectId String
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    issues Issue[]
+}
+
+enum MeetingStatus{
+    PROCESSING
+    COMPLETED
+    
+}
+
+model RazorpayTransaction{
+    id    String     @id @default(cuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    userId   String
+    user       User     @relation(fields: [userId], references: [id], onDelete: Cascade) 
+
+    credits Int
+    
+}
+
+model Issue{
+    id        String   @id @default(cuid())
+    createdAt DateTime @default(now())
+    updatedAt DateTime @updatedAt
+
+    start String
+    end String
+    gist String
+    headline String
+    summary String
+    meetingId String
+    meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+}
+
+model SourceCodeEmbedding{
+    id         String   @id @default(cuid())
+
+    summaryEmbedding Unsupported("Vector(768)")?
+    sourceCode String
+    fileName String
+    summary String
+    projectId String
+    project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+// Code Analysis Models
+model CodeAnalysis {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    projectId   String
+    project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+    
+    healthScore Int      // 0-100 overall health
+    lastAnalyzed DateTime @default(now())
+    status      AnalysisStatus @default(PROCESSING)
+    
+    vulnerabilities Vulnerability[]
+    qualityMetrics  QualityMetric[]
+    performanceIssues PerformanceIssue[]
+    codeSmells      CodeSmell[]
+    dependencies    Dependency[]
+}
+
+enum AnalysisStatus {
+    PROCESSING
+    COMPLETED
+    FAILED
+}
+
+model Vulnerability {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    
+    analysisId  String
+    analysis    CodeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+    
+    severity    SeverityLevel
+    type        String   // "security", "dependency", "configuration"
+    title       String
+    description String
+    filePath    String?
+    lineNumber  Int?
+    fixSuggestion String?
+    cveId       String?  // CVE identifier if applicable
+    confidence  Float    // 0.0 to 1.0
+}
+
+enum SeverityLevel {
+    CRITICAL
+    HIGH
+    MEDIUM
+    LOW
+    INFO
+}
+
+model QualityMetric {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    
+    analysisId  String
+    analysis    CodeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+    
+    metricType  String   // "complexity", "maintainability", "test_coverage", "duplication"
+    value       Float
+    maxValue    Float?
+    unit        String?  // "score", "percentage", "count"
+    description String
+    filePath    String?
+    suggestion  String?
+}
+
+model PerformanceIssue {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    
+    analysisId  String
+    analysis    CodeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+    
+    issueType   String   // "bottleneck", "memory_leak", "inefficient_algorithm", "resource_usage"
+    severity    SeverityLevel
+    title       String
+    description String
+    filePath    String?
+    lineNumber  Int?
+    impact      String   // "high", "medium", "low"
+    suggestion  String?
+    estimatedFix String? // estimated time to fix
+}
+
+model CodeSmell {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    
+    analysisId  String
+    analysis    CodeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+    
+    smellType   String   // "duplicated_code", "long_method", "large_class", "dead_code", "complex_condition"
+    severity    SeverityLevel
+    title       String
+    description String
+    filePath    String?
+    lineNumber  Int?
+    suggestion  String?
+    refactorComplexity String? // "easy", "medium", "hard"
+}
+
+model Dependency {
+    id          String   @id @default(cuid())
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+    
+    analysisId  String
+    analysis    CodeAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+    
+    name        String
+    version     String
+    latestVersion String?
+    isOutdated  Boolean @default(false)
+    hasVulnerabilities Boolean @default(false)
+    license     String?
+    description String?
+    filePath    String?  // package.json, requirements.txt, etc.
+    vulnerabilityCount Int @default(0)
+}
